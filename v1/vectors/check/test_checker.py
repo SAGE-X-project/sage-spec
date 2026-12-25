@@ -1,13 +1,18 @@
 """The checker accepts the published files and reports every small change."""
 
 import copy
+import json
 import tempfile
 import unittest
 from pathlib import Path
 
 import checker
+import codec
+import ed25519
 import errata
+import handshake
 import mutations as m
+import strictjson
 
 DOCUMENTS, UNREADABLE = checker.load(checker.HERE.parent)
 MODE = {"deterministic": "verify", "verify": "deterministic", "reject": "verify"}
@@ -114,6 +119,55 @@ class ChangesOfAFile(unittest.TestCase):
             changed = m.edit(DOCUMENTS[suite], name, ("description",),
                              lambda text: "E99-99" + text[text.index(":"):])
             self.assertTrue(m.is_reported(changed, suite, name))
+
+
+class ResponsesOfAHandshake(unittest.TestCase):
+    """A changed response of 04 §6 must break one rule and no other."""
+
+    def setUp(self):
+        self.document = DOCUMENTS["hpke"]
+        self.suite = checker.harness.make_suite(self.document, "hpke", checker.SUITES["hpke"])
+
+    def test_other_rules_accept(self):
+        others = {name: case.then for name, case in self.suite.rejects.items()
+                  if name.startswith("resp-") and case.then != checker.harness.ONLY}
+        self.assertEqual(others, {"resp-ephs-31-bytes": "04.r.ack"})
+
+    def fault(self, name, change):
+        """The fault that is reported when members of the response change."""
+        def replaced(text):
+            response = json.loads(text)
+            return strictjson.canonical({**response, **change(response)}).decode()
+
+        changed = m.edit(self.document, name, ("input", "response"), replaced)
+        return dict(checker.check_suite({"hpke": changed}, "hpke", {name})[1])[f"hpke/{name}"]
+
+    def test_malformed_signature(self):
+        """A signature with an R that is no point breaks a second rule."""
+        def no_point(response):
+            for bit in range(256):
+                data = bytearray(codec.unb64url(response["sigB64"]))
+                data[bit // 8] ^= 1 << bit % 8
+                if ed25519.decode(bytes(data[:32])) is None:
+                    return {"sigB64": codec.b64url(bytes(data))}
+            raise AssertionError("no such change")
+
+        def large_s(response):
+            data = codec.unb64url(response["sigB64"])
+            number = int.from_bytes(data[32:], "little") + ed25519.L
+            return {"sigB64": codec.b64url(data[:32] + number.to_bytes(32, "little"))}
+
+        for change in (no_point, large_s):
+            self.assertIn("no well-formed signature", self.fault("resp-sig-bad", change))
+
+    def test_ack_tag_of_the_valid_response(self):
+        """With the tag of the valid response, the ackTag is wrong as well."""
+        valid = json.loads(self.suite.output("response-envelope")["response"])
+        label = self.suite.input("response-envelope")["key_label"]
+        for name in ("resp-kid-129-characters", "resp-ephs-low-order"):
+            found = self.fault(name, lambda response: handshake.sign_response(
+                {**response, "ackTagB64": valid["ackTagB64"]}, label))
+            self.assertIn("compared with the change", found)
 
 
 class ErrataTable(unittest.TestCase):

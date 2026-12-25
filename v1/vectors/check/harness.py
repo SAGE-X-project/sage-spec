@@ -35,13 +35,15 @@ class Case:
 
     pair returns (valid input, input of the vector). then is what happens
     when the rule is waived. names says why the vector names another rule
-    than the one that refuses it, if that is so.
+    than the one that refuses it, if that is so. facts checks something about
+    the input of the vector itself, and raises VectorError.
     """
 
     rule: str
     pair: Callable
     then: str = ONLY
     names: str = ""
+    facts: Callable = None
 
 
 @dataclass
@@ -126,6 +128,8 @@ def _check_reject(suite, vector, case):
     expect(refused is not None, "the input is accepted")
     expect(refused.rule == case.rule, f"refused by {refused}, not by {case.rule}")
     expect(output["code"] == refused.code, f"code {output['code']!r}, but {refused} has {refused.code!r}")
+    if case.facts:
+        case.facts(vector["input"])
     good, bad = case.pair()
     refused = _outcome(suite.run, good)
     expect(refused is None, f"the valid input it starts from is refused by {refused}")

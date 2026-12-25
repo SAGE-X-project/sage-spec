@@ -9,7 +9,7 @@ import envelope as wire
 import hpke
 import keys
 import strictjson
-from rules import Reject, require
+from rules import Reject, refuse, require
 from symmetric import hkdf_expand, hkdf_extract, hmac256, x25519, x25519_public
 
 SUITE, COMBINER = "hpke-base+x25519+hkdf-sha256", "e2e-x25519-hkdf-v1"
@@ -90,7 +90,7 @@ def _parse_init(payload):
     require(len(payload) <= MAX_INIT, "04.init-size")
     init = strictjson.read_signed(payload)
     require(init.keys() <= INIT_MEMBERS, "04.init-members")
-    require(init.keys() == INIT_MEMBERS, "04.init-type")
+    require(init.keys() >= INIT_MEMBERS, "04.init-type")
     require(all(isinstance(v, str) for v in init.values()), "04.init-type")
     enc = _public(init["enc"], "04.key-base64", "04.key-length")
     eph_c = _public(init["ephC"], "04.key-base64", "04.key-length")
@@ -159,7 +159,7 @@ class Initiator:
         """The initiator's checks, in the order in which 04 §6 lists them."""
         response = strictjson.read_signed(data)
         require(response.keys() <= RESPONSE_MEMBERS, "04.r.members")
-        require(response.keys() == RESPONSE_MEMBERS, "04.r.type")
+        require(response.keys() >= RESPONSE_MEMBERS, "04.r.type")
         require(all(isinstance(v, str) for v in response.values()), "04.r.type")
         for member, value, rule in self.expected_members():
             if member == "did":
@@ -180,7 +180,7 @@ class Initiator:
             signature = codec.unb64url(response["sigB64"])
             keys.verify(*responder_key, response_input(response), signature)
         except (ValueError, Reject) as error:
-            raise Reject("04.r.signature", getattr(error, "rule", None)) from error
+            refuse("04.r.signature", getattr(error, "rule", None))
 
 
 def response_input(response):

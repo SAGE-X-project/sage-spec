@@ -1,14 +1,16 @@
 """The hpke suite: 04-hpke.md, with the init inside its WireMessage."""
 
 import base64
+import json
 
 import did as names
+import ed25519
 import envelope as wire
 import handshake
 import hpke
 import keys
 import strictjson
-from codec import b64url, unhex as H
+from codec import b64url, unb64url, unhex as H
 from handshake import Initiator
 from harness import Case, compare, shape
 from httpsig import Replay
@@ -149,7 +151,8 @@ def _received(value, signed):
 
 
 def _build_response(value):
-    eph_s = x25519_public(keys.seed_of(value["eph_s_label"]))
+    """The response for the inputs; eph_s takes the place of its label."""
+    eph_s = value.get("eph_s") or x25519_public(keys.seed_of(value["eph_s_label"]))
     side = initiator(value)
     return side, eph_s, handshake.build_response(side, eph_s, value["kid"], value["ts"], value["key_label"])
 
@@ -189,7 +192,7 @@ class _Pairs:
         first, second = self.init(message={"nonce": SECOND_NONCE})()
         return second, {**second, "prior": [first["envelope"]]}
 
-    def response(self, start=None, **members):
+    def response(self, **members):
         """Change one member of the response, then sign it as it is."""
         def make():
             value = self.suite.input("response-envelope")
@@ -197,20 +200,42 @@ class _Pairs:
             changed = {name: new(response.get(name)) if callable(new) else new
                        for name, new in members.items()}
             bad = handshake.sign_response({**response, **changed}, value["key_label"])
-            good = start(value) if start else response
-            return _answered(value, good), _answered(value, bad)
+            return _answered(value, response), _answered(value, bad)
         return make
 
-    def bad_signature(self):
+    def rebuilt(self, start=None, **members):
+        """Change one input of the response: ackTagB64 is computed with it."""
+        def make():
+            value = self.suite.input("response-envelope")
+            good = _build_response({**value, **(start or {})})[2]
+            return _answered(value, good), _answered(value, _build_response({**value, **members})[2])
+        return make
+
+    def other_signature(self):
+        """The signature is a valid one, over the response with a later ts."""
         value = self.suite.input("response-envelope")
         _, _, response = _build_response(value)
-        return _answered(value, response), _answered(value, {**response, "sigB64": flip(response["sigB64"])})
+        later = handshake.sign_response({**response, "ts": _one_second_later(response["ts"])}, value["key_label"])
+        return _answered(value, response), _answered(value, {**response, "sigB64": later["sigB64"]})
 
 
 def flip(text):
     """The lowest bit of the first byte."""
     data = base64.urlsafe_b64decode(text + "==")
     return b64url(bytes([data[0] ^ 1]) + data[1:])
+
+
+def _one_second_later(text):
+    """The seconds of a ts that are not 59."""
+    second = int(text[17:19]) + 1
+    expect(second < 60, "ts is in the last second of a minute")
+    return f"{text[:17]}{second:02}{text[19:]}"
+
+
+def _well_formed_signature(value):
+    """Only the equation fails: a malformed signature would break a second rule."""
+    signature = unb64url(json.loads(value["response"])["sigB64"])
+    expect(ed25519.is_well_formed(signature), "sigB64 is no well-formed signature")
 
 
 def _sign_payload_only(label, key_label, message):
@@ -238,11 +263,6 @@ def _twice(init):
     return b'{"nonce":"' + init["nonce"].encode() + b'",' + strictjson.canonical(init)[1:]
 
 
-def _long_kid(value):
-    """The valid response whose kid has 128 characters."""
-    return _build_response({**value, "kid": "k" * 128})[2]
-
-
 def _init_cases(pairs):
     init, set_ts = pairs.init, lambda ts: _set("ts", ts)
     short_enc = b64url(H("b8e75e3e80224dd6a1370ef691220dc03aa6d7b52ddb6a32073c2bf01226be"))
@@ -264,7 +284,7 @@ def _init_cases(pairs):
         "ephc-padded": Case("04.key-base64", init(_set("ephC", lambda text: text + "=")), "blocked"),
         "ctx-with-pipe": Case("04.ctx", init(
             _strings_for(context_id="a|init=b"), message={"context_id": "a|init=b"})),
-        "init-unknown-member": Case("04.init-members", init(_set("v", "v1")), "04.init-type"),
+        "init-unknown-member": Case("04.init-members", init(_set("v", "v1"))),
         "init-duplicate-member": Case("02.duplicate", init(data=_twice), "02.case-variant"),
         "ephc-low-order": Case("04.zero-secret", init(_set("ephC", b64url(LOW_ORDER)))),
     }
@@ -282,12 +302,15 @@ def _response_cases(pairs):
         "resp-ephc-echo": Case("04.r.ephc", response(ephC=flip)),
         "resp-infohash": Case("04.r.info-hash", response(infoHash=other_hash)),
         "resp-exportctxhash": Case("04.r.export-hash", response(exportCtxHash=other_hash)),
-        "resp-kid-129-characters": Case("04.r.kid", response(kid="k" * 129, start=_long_kid), "04.r.ack"),
+        "resp-kid-129-characters": Case(
+            "04.r.kid", pairs.rebuilt(kid="k" * 129, start={"kid": "k" * 128})),
+        # x25519 needs 32 bytes, so no ackTag is right for a shorter ephS.
         "resp-ephs-31-bytes": Case("04.r.ephs", response(ephS=b64url(H(SHORT_EPH_S))), "04.r.ack"),
-        "resp-ephs-low-order": Case("04.zero-secret", response(ephS=b64url(LOW_ORDER)), "04.r.ack"),
-        "resp-unknown-member": Case("04.r.members", response(alg="ed25519"), "04.r.type"),
+        "resp-ephs-low-order": Case("04.zero-secret", pairs.rebuilt(eph_s=LOW_ORDER)),
+        "resp-unknown-member": Case("04.r.members", response(alg="ed25519")),
         "resp-acktag-bitflip": Case("04.r.ack", response(ackTagB64=flip)),
-        "resp-sig-bad": Case("04.r.signature", pairs.bad_signature, "blocked"),
+        "resp-sig-bad": Case(
+            "04.r.signature", pairs.other_signature, facts=_well_formed_signature),
     }
 
 

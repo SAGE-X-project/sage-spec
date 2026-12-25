@@ -209,6 +209,12 @@ def require(condition, rule):
         raise Reject(rule)
 
 
+def refuse(rule, cause=None):
+    """Refuse because of an inner rule, unless the rule is waived."""
+    if rule not in _waived:
+        raise Reject(rule, cause)
+
+
 def expect(condition, message):
     if not condition:
         raise VectorError(message)
