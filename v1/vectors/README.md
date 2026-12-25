@@ -1,6 +1,8 @@
 # Test vectors
 
-Version: 0.9.0-draft.1.1.
+Version: 0.9.0-draft.1.1. This version is a draft, and its vectors can change
+until it is released. An implementation that checks them pins a commit of
+this repository and moves the pin deliberately.
 
 One JSON file per suite. Each file is produced by a reference generator and
 checked by every conforming implementation. The files are normative
@@ -108,8 +110,8 @@ Members that several forms share:
 | `hpke` | 40 | 8 | 32 | `info` and export-context strings, X25519 E2E secret, combiner, traffic keys, ack tag, exporter round trip; init and response of the handshake, selection of the KEM key |
 | `session` | 15 | 6 | 9 | Seed and id derivation, records at seq 0 and after key rotation, directional keys with AAD; the session of a handshake, replay window, refused records |
 | `did` | 44 | 10 | 34 | Grammar (accepted and rejected forms), chain aliases, key proof of possession (Ed25519, secp256k1), selection of the signing key, A2A card proof and its checks |
-| `transport` | 40 | 4 | 36 | Domain-separation labels, signed WireMessage and WireResponse, identity headers, the failure object; refused messages, responses and HTTP requests (`spec/08-transport.md`) |
-| Total | 211 | 42 | 169 | |
+| `transport` | 41 | 4 | 37 | Domain-separation labels, signed WireMessage and WireResponse, identity headers, the failure object; refused messages, responses and HTTP requests (`spec/08-transport.md`) |
+| Total | 212 | 42 | 170 | |
 
 Positive vectors are those of the modes `deterministic` and `verify`.
 

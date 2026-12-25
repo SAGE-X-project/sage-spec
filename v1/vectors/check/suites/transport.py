@@ -174,6 +174,12 @@ class _Pairs:
         text = self.suite.input("wire-response-ed25519")["request"]
         return self.response(request_hash=b64url(keys.sha256(text.encode())))()
 
+    def hash_of_other_request(self):
+        """A response to the same message, sent again with another nonce."""
+        value = self.suite.input("wire-message-ed25519")
+        other = {**_unsigned(value), "nonce": "5f0c1a52-7d3e-4b8a-8c64-0e9b2d71f3a6"}
+        return self.response(request_hash=wire.request_hash(other))()
+
     def http(self, start=None, **change):
         return lambda: (self._http(**(start or {})), self._http(**change))
 
@@ -267,6 +273,7 @@ def _message_cases(pairs):
             "08.metadata", message(start={"metadata": {"k": "v" * 1024}}, metadata={"k": "v" * 1025})),
         "envelope-unknown-member": Case("08.members", message(version="0.9.0"), names=no_member),
         "request-hash-over-body": Case("08.r.request-hash", pairs.hash_over_body),
+        "request-hash-other-request": Case("08.r.request-hash", pairs.hash_of_other_request),
         "response-other-agent": Case("08.r.did", pairs.response(did=C)),
     }
 

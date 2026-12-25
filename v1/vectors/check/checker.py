@@ -30,8 +30,6 @@ TAKEN = (
 )
 # Where the text can also be read in another way than the vector does.
 OPEN = (
-    ("did/select-malformed-fails",
-     "06 §3.1 skips an entry whose proof does not verify, and no proof verifies for a key that does not decode"),
     ("transport/created-future",
      "61 s are refused only with the recommended MaxClockSkew of 60 s; 03 §5 allows up to 300 s"),
 )

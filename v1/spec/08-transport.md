@@ -2,9 +2,8 @@
 
 Version: 0.9.0-draft.1.1. Finalizes 0.9.0-draft.1 with the errata in [../docs/errata-0.9.0-draft.1.md](../docs/errata-0.9.0-draft.1.md).
 
-Go sources: `pkg/agent/transport/wire.go`, `transport/http/client.go`,
-`transport/http/server.go`. No dedicated vector; the envelope is covered
-through the RFC 9421 vectors (headers) and JSON field names below.
+Vectors: `vectors/transport.json`. Go sources: `pkg/agent/transport/wire.go`,
+`transport/http/client.go`, `transport/http/server.go`.
 
 An HTTP request body and a WebSocket message MUST NOT exceed 1 MiB; a
 receiver rejects larger ones.
