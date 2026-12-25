@@ -57,7 +57,7 @@
     "analysis/build-current-design-overlay.py": "61df5993e32e277eb0e23929ffc6eef0efc8a6bd1c8b8f2ae9b22f8e047befc6",
     "analysis/current-design-overlay.json": "9c477886bef7fe9bc9983d65d541654dd965f09a656c0de38c5a71d0be99d463",
     "analysis/current-design-overlay.md": "fb6937b17c851f6d355aabfab3b00cc1d2a5cc3ba861753d404adb3dbf0c540d",
-    ".github/workflows/check.yml": "06aa8acb5a67ffed66ad7134b1a90cfc28c06bf3c6761d0cc996da5f7f852db2",
+    ".github/workflows/check.yml": "8d5ec93e23d5e610c4f246d8438afee21f81f886bc9d45d1cd9a6721f19f74c1",
     "verification/standards-clause-revision.md": "97b9b6245dfd171ab44324c76a587ad5ab877d2fff5202354b041ca7f19b1f95"
   },
   "counts": {
