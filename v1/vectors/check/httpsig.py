@@ -200,18 +200,12 @@ def _check_coverage(items, message):
 
 
 def _check_signer(message, keyid):
-    """Step 3."""
+    """Step 3. A header that equals the valid DID of keyid is valid as well."""
     base, _ = names.split_key_url(keyid, "03.keyid")
+    signer = names.canonical_form(base)
     for header in message.lines("x-sage-did"):
-        try:
-            require(names.same(header, base), "03.x-sage-did")
-        except Reject as error:
-            refuse("03.x-sage-did", error.rule)
-    try:
-        return names.canonical(base)
-    except Reject as error:
-        refuse("03.keyid", error.rule)
-        return base
+        require(names.canonical_form(header) == signer, "03.x-sage-did")
+    return signer
 
 
 def _check_time(values, now):

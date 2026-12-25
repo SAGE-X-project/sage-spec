@@ -1,5 +1,7 @@
 """The crypto suite: 01-crypto.md."""
 
+import itertools
+
 import codec
 import ecdsa
 import ed25519
@@ -106,6 +108,23 @@ def _noncanonical_facts():
     expect(point and not ed25519.is_identity(ed25519.mul(8, point)), "no point, or one of small order")
 
 
+def _keyless_signature(message):
+    """A signature that holds for every key of order 2, without a private key.
+
+    With s = e / k, the point e/s G is k G, whose x is r. The part r/s Q of
+    the key Q is the point at infinity when r/s mod n is even.
+    """
+    n, digest = ecdsa.P256.n, keys.sha256(message)
+    for number in itertools.count(1):
+        seed = keys.seed_of(f"sage-spec/vectors/p256/off-curve-nonce-{number}")
+        nonce = int.from_bytes(seed, "big") % n
+        r = ecdsa.mul(ecdsa.P256, nonce, ecdsa.P256.g)[0] % n
+        s = int.from_bytes(digest, "big") * pow(nonce, -1, n) % n
+        s = min(s, n - s)
+        if r * pow(s, -1, n) % n % 2 == 0:
+            return keys.int32(r) + keys.int32(s)
+
+
 class _Pairs:
     def __init__(self, suite):
         self.suite = suite
@@ -121,12 +140,17 @@ class _Pairs:
             return good, {**good, "signature": change(H(good["signature"])).hex()}
         return pair
 
-    def off_curve(self, name):
-        def pair():
-            good = self.valid(name)
-            key = H(good["public_key"])
-            return good, {**good, "public_key": (key[:-1] + bytes([key[-1] ^ 1])).hex()}
-        return pair
+    def off_curve_secp256k1(self):
+        good = self.valid("secp256k1-keccak-sign")
+        key = H(good["public_key"])
+        return good, {**good, "public_key": (key[:-1] + bytes([key[-1] ^ 1])).hex()}
+
+    def off_curve_p256(self):
+        """Y = 0: a point of order 2 on the curve with another b."""
+        good = self.valid("p256-sha256-sign")
+        key = H(good["public_key"])[:33] + bytes(32)
+        signature = _keyless_signature(H(good["message"]))
+        return good, {**good, "public_key": key.hex(), "signature": signature.hex()}
 
     def rsa(self):
         good = self.valid("ed25519-sign")
@@ -157,8 +181,7 @@ def setup(suite):
     suite.rejects = {
         "ed25519-s-not-reduced": Case("01.ed25519.s-range", pairs.signature(ed, _add_order)),
         "ed25519-small-order-key": Case("01.ed25519.key-small-order", pairs.small_order),
-        "ed25519-noncanonical-key": Case(
-            "01.ed25519.key-canonical", pairs.noncanonical),
+        "ed25519-noncanonical-key": Case("01.ed25519.key-canonical", pairs.noncanonical),
         "secp256k1-high-s": Case(
             "01.secp256k1.high-s", pairs.signature(secp, _high_s(ecdsa.SECP256K1.n))),
         "secp256k1-64-byte": Case("01.secp256k1.length", pairs.signature(secp, lambda s: s[:64])),
@@ -169,8 +192,7 @@ def setup(suite):
             "01.secp256k1.v", pairs.signature(secp, lambda s: s[:64] + bytes([s[64] + 27]))),
         "p256-high-s": Case("01.p256.high-s", pairs.signature(p256, _high_s(ecdsa.P256.n))),
         "p256-der": Case("01.p256.length", pairs.signature(p256, der)),
-        "pubkey-off-curve-secp256k1": Case(
-            "01.key-off-curve", pairs.off_curve(secp)),
-        "pubkey-off-curve-p256": Case("01.key-off-curve", pairs.off_curve(p256)),
+        "pubkey-off-curve-secp256k1": Case("01.key-off-curve", pairs.off_curve_secp256k1),
+        "pubkey-off-curve-p256": Case("01.key-off-curve", pairs.off_curve_p256),
         "rsa-rejected": Case("01.alg-unknown", pairs.rsa),
     }

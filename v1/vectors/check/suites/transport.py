@@ -244,14 +244,13 @@ def _message_cases(pairs):
     message = pairs.message
     entries = {f"k{i:02}": "v" for i in range(33)}
     first = {k: v for k, v in entries.items() if k != "k32"}
-    no_number = "E08-01 (SN-2) gives the form of created, but the rule of 02 against numbers comes first"
     no_member = "E02-03 is about the case of member names; only DP-2 asks for exact member sets"
     return {
         "recipient-other": Case("08.recipient", message(recipient=C)),
         "created-stale": Case("08.stale", message(good_at=300, bad_at=301)),
         "created-future": Case("08.future", message(good_at=-60, bad_at=-61)),
         "nonce-replay": Case("08.replay", pairs.replay),
-        "created-forms-number": Case("02.number", message(created=1788609600), no_number),
+        "created-forms-number": Case("02.number", message(created=1788609600)),
         "created-forms-fraction": Case("08.created-form", message(created="2026-09-05T12:00:00.000Z")),
         "created-forms-offset": Case("08.created-form", message(created="2026-09-05T12:00:00+00:00")),
         "created-forms-lower-case": Case("08.created-form", message(created="2026-09-05T12:00:00z")),

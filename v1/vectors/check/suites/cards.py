@@ -9,7 +9,7 @@ from rules import expect
 
 A, B = "did:sage:ethereum:0x" + "1" * 40, "did:sage:ethereum:0x" + "2" * 40
 ED_A, SECP_A = "sage-spec/vectors/ed25519/agent-a", "sage-spec/vectors/secp256k1/agent-a"
-ED_B, KEM_A = "sage-spec/vectors/ed25519/agent-b", "sage-spec/vectors/x25519/agent-a"
+KEM_A, KEM_B = "sage-spec/vectors/x25519/agent-a", "sage-spec/vectors/x25519/agent-b"
 # The description of the cards is not among the inputs of the two positive vectors.
 DESCRIPTION = "SAGE test vector agent"
 PROOF_CREATED, VERIFY_AT = "2026-09-05T12:00:00Z", 1788609600
@@ -101,26 +101,27 @@ class _Pairs:
         return change
 
 
-def _first_key(**members):
+def _key(number, **members):
+    """Change members of the entry #key-<number>; None removes one."""
     def change(base):
-        first, *rest = base["publicKey"]
-        first = {k: v for k, v in {**first, **members}.items() if v is not None}
-        return {**base, "publicKey": [first, *rest]}
+        entries = list(base["publicKey"])
+        entry = {**entries[number - 1], **members}
+        entries[number - 1] = {k: v for k, v in entry.items() if v is not None}
+        return {**base, "publicKey": entries}
     return change
 
 
 def rejects(suite, entry, record):
     pairs = _Pairs(suite, entry, record)
-    other_hex = _first_key(publicKeyHex=keys.public_key(ED_B).hex())
+    other_hex = keys.public_key(KEM_B).hex()
     return {
         "card-proof-tampered": Case(
             "07.signature", pairs.after(lambda c: {**c, "name": "another-agent"})),
-        "card-hex-base58-differ": Case("07.key-encodings", pairs.signed(other_hex)),
-        "card-hex-missing": Case(
-            "07.key-encodings", pairs.signed(_first_key(publicKeyHex=None))),
+        "card-hex-base58-differ": Case("07.key-encodings", pairs.signed(_key(2, publicKeyHex=other_hex))),
+        "card-hex-missing": Case("07.key-encodings", pairs.signed(_key(2, publicKeyHex=None))),
         "card-vm-other-did": Case("07.method", pairs.proof(verificationMethod=f"{B}#key-1")),
         "card-vm-not-key-id": Case("07.method", pairs.proof(verificationMethod=f"{A}#key-1x")),
-        "card-controller-other": Case("07.controller", pairs.signed(_first_key(controller=B))),
+        "card-controller-other": Case("07.controller", pairs.signed(_key(1, controller=B))),
         "card-type-mismatch": Case("07.types", pairs.proof(type="EcdsaSecp256k1Signature2019")),
         "card-vm-x25519": Case("07.types", pairs.proof(verificationMethod=f"{A}#key-2")),
         "card-purpose": Case("07.purpose", pairs.proof(proofPurpose="authentication")),

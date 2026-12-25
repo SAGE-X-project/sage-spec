@@ -34,6 +34,13 @@ def canonical(did):
     return f"did:sage:{chain}:{identifier}"
 
 
+def canonical_form(did):
+    """06 §2 on the text alone, for a DID that may break the grammar of §1."""
+    parts = did.split(":", 3)
+    chain = CHAINS.get(parts[2].strip().lower()) if len(parts) == 4 else None
+    return ":".join([*parts[:2], chain, parts[3]]) if chain else did
+
+
 def same(a, b):
     return canonical(a) == canonical(b)
 

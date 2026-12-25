@@ -17,6 +17,7 @@ from rules import expect
 from suites.crypto import der
 
 HELLO, OTHER_BODY = b"hello", b"HELLO"
+BAD_DID = "did:sage:ethereum:a/b"
 B = "did:sage:ethereum:0x" + "2" * 40
 
 
@@ -202,7 +203,7 @@ def _parse_cases(pair):
         "noncanonical-params": Case("03.canonical", pair(after=space)),
         "two-labels": Case("03.label-count", pair(after=second_label)),
         "repeated-label": Case(
-            "03.label-repeated", pair(after=_on_both(lambda v: f"{v}, {v}"))),
+            "03.label-repeated", pair(after=_on_field("signature", lambda v: f"{v}, {v}"))),
         "label-sets-differ": Case("03.label-sets", pair(after=rename)),
         "two-signature-input-lines": Case("03.field-lines", pair(after=_repeat_line)),
     }
@@ -226,7 +227,7 @@ def _component_cases(pair):
         "component-param-sf": Case("03.component-param", pair(lambda d: d.replace_item(
             '"content-type"', (("str", "content-type"), [("sf", ("bool", True))])))),
         "req-in-request": Case("03.component-req", pair(
-            lambda d: d.replace_item('"@method"', (("str", "@method"), [REQ])))),
+            lambda d: d.insert_item('"@method"', (("str", "@method"), [REQ])))),
         "response-no-status": Case(
             "03.coverage", pair(lambda d: d.without_item('"@status"'), response)),
         "response-no-signature-req": Case(
@@ -239,7 +240,7 @@ def _later_cases(pairs):
     pair, es256k = pairs.pair, "request-es256k"
     return {
         "keyid-bad-did": Case("03.keyid", pair(
-            lambda d: d.param("keyid", "did:sage:ethereum:a/b"))),
+            lambda d: d.param("keyid", BAD_DID).field("x-sage-did", BAD_DID))),
         "keyid-bad-fragment": Case("03.keyid", pair(
             lambda d: d.param("keyid", d.params[0][1][1].replace("#key-1", "#1")))),
         "x-sage-did-mismatch": Case("03.x-sage-did", pair(lambda d: d.field("x-sage-did", B))),

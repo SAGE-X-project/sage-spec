@@ -6,7 +6,7 @@ from pathlib import Path
 import errata
 import harness
 from rules import RULES, VectorError
-from second import SECOND
+from second import READERS, SECOND
 from suites import crypto, did, hpke, jcs, rfc9421, session, transport
 
 SUITES = {
@@ -91,7 +91,7 @@ def other_names(documents):
 
 def second_rules():
     """The vectors that break more than one rule, with the reason."""
-    return [(name, entry.reason + (f". Instead: {entry.change}" if entry.change else ""))
+    return [(name, entry.reason + (f". Sharper: {entry.note}" if entry.note else ""))
             for name, entry in SECOND.items()]
 
 
