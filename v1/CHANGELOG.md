@@ -19,12 +19,13 @@ repository root and its checks are not changed by it.
 - `vectors/` carries the 26 vectors of 0.9.0-draft.1 with their input and
   output bytes unchanged and `spec_version` `0.9.0-draft.1.1`. Two vector
   descriptions are corrected. The vector format adds a `reject` mode.
-- `vectors/` gains 185 vectors, 211 in total: every row of the errata §11, 22
+- `vectors/` gains 186 vectors, 212 in total: every row of the errata §11, 23
   further reject vectors for rules without a row, and the new suite
   `transport`, the first vectors of chapter 08. `vectors/README.md` describes
   the new input forms. `vectors/check/` is an independent checker, written
   from the text of the specification with the Python standard library only; it
-  runs in the CI.
+  runs in the CI. The description of every reject vector names the stage at
+  which the input is refused and the section that has the rule.
 - Review corrections beyond the errata, where two applied items disagreed or
   the errata wording was too broad: the E03-08 coverage rule names derived
   components only; `@query` of an empty query is `?`; an 08 endpoint answers
