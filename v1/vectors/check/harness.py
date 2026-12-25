@@ -7,8 +7,8 @@ verifies it. A reject vector has a Case, and four things are checked:
 2. the valid input that the Case starts from is accepted by the same path;
 3. the one change of the Case, made to that valid input, gives the input of
    the vector exactly (signatures are recomputed, so they are checked too);
-4. with the rule waived, the outcome is the one that the Case states: the
-   input is accepted ("only"), or a second rule refuses it.
+4. a receiver that does not know the rule accepts the input, unless the
+   vector is in the list of those that break a second rule (second.py).
 """
 
 import json
@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from rules import RULES, Reject, VectorError, expect, waive
+from second import SECOND
 
 SPEC_VERSION = "0.9.0-draft.1.1"
 MODES = ("deterministic", "verify", "reject")
@@ -25,25 +26,19 @@ DOCUMENT_MEMBERS = {"suite", "spec_version", "generator", "description", "vector
 VECTOR_MEMBERS = {"name", "mode", "description", "input", "output"}
 REF = re.compile(r"E\d\d-\d\d|DP-\d|\d\d §\d+")
 STEP = re.compile(r"03 §5 step (\d)")
-ONLY = "only"  # no other rule refuses the input
-BLOCKED = "blocked"  # the path cannot go on without the rule
 
 
 @dataclass(frozen=True)
 class Case:
     """How a reject vector follows from a valid input.
 
-    pair returns (valid input, input of the vector). then is what happens
-    when the rule is waived. names says why the vector names another rule
-    than the one that refuses it, if that is so. facts checks something about
-    the input of the vector itself, and raises VectorError.
+    pair returns (valid input, input of the vector). names says why the
+    vector names another rule than the one that refuses it, if that is so.
     """
 
     rule: str
     pair: Callable
-    then: str = ONLY
     names: str = ""
-    facts: Callable = None
 
 
 @dataclass
@@ -108,17 +103,35 @@ def _outcome(run, value):
     return None
 
 
-def _outcome_without(run, value, rule):
-    with waive(rule):
+def broken_rules(run, value):
+    """All rules that refuse the input: each one is waived to find the next.
+
+    Returns the rules, and whether the input is accepted without them. It is
+    not where a receiver cannot go on, because a rule has no lenient reading.
+    """
+    broken = []
+    while True:
         try:
-            error = _outcome(run, value)
-        except VectorError:
-            raise
-        except Exception:  # the path met what the rule exists to exclude
-            return BLOCKED
-    if error is None:
-        return ONLY
-    return BLOCKED if error.rule == rule else error.rule
+            with waive(*broken):
+                error = _outcome(run, value)
+        except (LookupError, TypeError, ValueError, AttributeError):
+            if not broken:
+                raise
+            return tuple(broken), False
+        if error is None or error.broken in broken:
+            return tuple(broken), error is None
+        broken.append(error.broken)
+
+
+def _check_single(suite, vector):
+    """The vector breaks one rule, or it is listed with the others."""
+    (first, *others), accepted = broken_rules(suite.run, vector["input"])
+    listed = SECOND.get(f"{suite.name}/{vector['name']}")
+    if listed:
+        expect(tuple(others) == listed.rules, f"breaks {first} and {others}, but {listed.rules} are listed")
+        return
+    expect(not others, f"breaks {first} and also {others}, and is not listed in second.py")
+    expect(accepted, f"nothing shows that {first} is the only rule it breaks")
 
 
 def _check_reject(suite, vector, case):
@@ -128,14 +141,11 @@ def _check_reject(suite, vector, case):
     expect(refused is not None, "the input is accepted")
     expect(refused.rule == case.rule, f"refused by {refused}, not by {case.rule}")
     expect(output["code"] == refused.code, f"code {output['code']!r}, but {refused} has {refused.code!r}")
-    if case.facts:
-        case.facts(vector["input"])
     good, bad = case.pair()
     refused = _outcome(suite.run, good)
     expect(refused is None, f"the valid input it starts from is refused by {refused}")
     compare(vector["input"], bad, "the input, compared with the change made to the valid input,")
-    then = _outcome_without(suite.run, vector["input"], case.rule)
-    expect(then == case.then, f"without {case.rule} the outcome is {then!r}, not {case.then!r}")
+    _check_single(suite, vector)
     _check_references(vector, case)
 
 

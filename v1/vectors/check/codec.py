@@ -58,6 +58,25 @@ def unb58(text):
     return b"\0" * zeros + number.to_bytes((number.bit_length() + 7) // 8, "big")
 
 
+def lenient64(text):
+    """Either alphabet, with or without padding."""
+    plain = text.rstrip("=").translate(str.maketrans("-_", "+/"))
+    return base64.b64decode(plain + "=" * (-len(plain) % 4))
+
+
+def der_signature(data):
+    """r || s of an ASN.1 ECDSA signature, or None."""
+    numbers, rest = [], data[2:]
+    if data[:2] != bytes([0x30, len(data) - 2 & 0xFF]):
+        return None
+    while rest[:1] == b"\x02" and len(rest) >= 2 + rest[1]:
+        numbers.append(int.from_bytes(rest[2:2 + rest[1]], "big"))
+        rest = rest[2 + rest[1]:]
+    if rest or len(numbers) != 2 or max(numbers) >> 256:
+        return None
+    return b"".join(number.to_bytes(32, "big") for number in numbers)
+
+
 def len16(data):
     if len(data) > 0xFFFF:
         raise ValueError("value longer than 65535 bytes")

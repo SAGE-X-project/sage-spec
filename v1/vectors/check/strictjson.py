@@ -6,10 +6,11 @@ not contain one (02 §2) while the canonicaliser must write them (02 §1).
 
 import re
 
-from rules import Reject, require
+from rules import refuse, require
 
 SPACE = re.compile(r"[ \t\n\r]*")
 NUMBER = re.compile(r"-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?")
+LOW = re.compile(r"\\u([dD][c-fC-F][0-9a-fA-F]{2})")
 PLAIN = re.compile(r'[^"\\\x00-\x1f]*')
 ESCAPES = {'"': '"', "\\": "\\", "/": "/", "b": "\b", "f": "\f", "n": "\n", "r": "\r", "t": "\t"}
 SHORT = {'"': '\\"', "\\": "\\\\", "\b": "\\b", "\f": "\\f", "\n": "\\n", "\r": "\\r", "\t": "\\t"}
@@ -122,14 +123,14 @@ class _Reader:
             require(char in ESCAPES, "02.syntax")
             return ESCAPES[char]
         unit = self.code_unit()
-        require(not 0xDC00 <= unit < 0xE000, "02.surrogate")
-        if not 0xD800 <= unit < 0xDC00:
+        if not 0xD800 <= unit < 0xE000:
             return chr(unit)
-        require(self.text.startswith("\\u", self.pos), "02.surrogate")
-        self.pos += 2
-        low = self.code_unit()
-        require(0xDC00 <= low < 0xE000, "02.surrogate")
-        return chr(0x10000 + (unit - 0xD800 << 10) + low - 0xDC00)
+        low = LOW.match(self.text, self.pos)
+        if unit >= 0xDC00 or not low:
+            refuse("02.surrogate")
+            return "\ufffd"
+        self.pos = low.end()
+        return chr(0x10000 + (unit - 0xD800 << 10) + int(low[1], 16) - 0xDC00)
 
     def code_unit(self):
         digits = self.text[self.pos:self.pos + 4]
@@ -143,11 +144,14 @@ def ascii_fold(name):
 
 
 def _decode(data):
-    require(not data.startswith(b"\xef\xbb\xbf"), "02.bom")
+    if data.startswith(b"\xef\xbb\xbf"):
+        refuse("02.bom")
+        data = data[3:]
     try:
         return data.decode("utf-8")
-    except UnicodeDecodeError as error:
-        raise Reject("02.utf8") from error
+    except UnicodeDecodeError:
+        refuse("02.utf8")
+        return data.decode("utf-8", "replace")
 
 
 def read(data):

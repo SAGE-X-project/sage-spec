@@ -32,11 +32,14 @@ RULES = {
     "01.ed25519.key-small-order": _r("malformed", "E01-04"),
     "01.ed25519.length": _r("malformed", "E01-04"),
     "01.ed25519.s-range": _r("non_canonical", "E01-04"),
+    "01.ed25519.r-canonical": _r("non_canonical", "E01-04"),
+    "01.ed25519.r-point": _r("malformed", "E01-04"),
     "01.ed25519.equation": _r("signature", "E01-04"),
     "01.secp256k1.length": _r("malformed", "E01-05"),
     "01.secp256k1.v": _r("non_canonical", "E01-05"),
     "01.secp256k1.range": _r("non_canonical", "E01-05"),
     "01.secp256k1.high-s": _r("non_canonical", "E01-05"),
+    "01.secp256k1.r-point": _r("malformed", "E01-05"),
     "01.secp256k1.recovered-key": _r("signature", "E01-05"),
     "01.p256.length": _r("malformed", "E01-06"),
     "01.p256.range": _r("non_canonical", "E01-06"),
@@ -172,6 +175,9 @@ RULES = {
     "08.meta-header": _r("header_mismatch", "E08-07"),
 }
 
+# The signature is well formed, but it is not one by this key over these bytes.
+EQUATIONS = ("01.ed25519.equation", "01.secp256k1.recovered-key", "01.p256.equation")
+
 
 class Reject(Exception):
     """An input is refused by one rule; cause is the inner rule, if any."""
@@ -186,6 +192,12 @@ class Reject(Exception):
     def code(self):
         return RULES[self.rule].code
 
+    @property
+    def broken(self):
+        """The rule that is broken: for a malformed signature, the inner one."""
+        inner = self.cause in RULES and self.cause.startswith("01.") and self.cause not in EQUATIONS
+        return self.cause if inner else self.rule
+
 
 class VectorError(Exception):
     """A vector does not agree with the specification, or is not understood."""
@@ -195,13 +207,18 @@ _waived = set()
 
 
 @contextmanager
-def waive(rule):
-    """Let one rule pass, to see whether another rule refuses the same input."""
-    _waived.add(rule)
+def waive(*rules):
+    """Act as a receiver that does not know these rules.
+
+    It goes on with the lenient reading of what the rules exclude: it decodes
+    the other encoding, takes the first of two labels, or treats a well-formed
+    signature as valid. So it shows whether another rule refuses the input.
+    """
+    _waived.update(rules)
     try:
         yield
     finally:
-        _waived.discard(rule)
+        _waived.difference_update(rules)
 
 
 def require(condition, rule):
@@ -210,8 +227,18 @@ def require(condition, rule):
 
 
 def refuse(rule, cause=None):
-    """Refuse because of an inner rule, unless the rule is waived."""
+    """Refuse, unless the rule is waived; then a lenient reading follows."""
     if rule not in _waived:
+        raise Reject(rule, cause)
+
+
+def passes(rule, cause):
+    """A signature that does not verify passes only if it is well formed."""
+    return rule in _waived and cause in EQUATIONS
+
+
+def refuse_signature(rule, cause):
+    if not passes(rule, cause):
         raise Reject(rule, cause)
 
 

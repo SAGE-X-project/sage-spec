@@ -5,7 +5,7 @@ import ecdsa
 import ed25519
 import keys
 from harness import Case, compare, shape
-from rules import expect, require
+from rules import Reject, expect, refuse
 
 H = codec.unhex
 SMALL_ORDER_KEY = "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a"
@@ -16,7 +16,9 @@ KIND = {"ed25519-sign": "ed25519", "secp256k1-keccak-sign": "secp256k1", "p256-s
 def run(value):
     """alg selects the algorithm, then 01 §1 (key) and §2 (signature)."""
     shape(value, {"alg", "message", "public_key", "signature"})
-    require(value["alg"] in keys.KINDS, "01.alg-unknown")
+    if value["alg"] not in keys.KINDS:
+        refuse("01.alg-unknown")
+        raise Reject("01.key-encoding")  # the key is not one of that algorithm
     kind = keys.KINDS[value["alg"]]
     keys.verify(kind, H(value["public_key"]), H(value["message"]), H(value["signature"]))
 
@@ -156,20 +158,19 @@ def setup(suite):
         "ed25519-s-not-reduced": Case("01.ed25519.s-range", pairs.signature(ed, _add_order)),
         "ed25519-small-order-key": Case("01.ed25519.key-small-order", pairs.small_order),
         "ed25519-noncanonical-key": Case(
-            "01.ed25519.key-canonical", pairs.noncanonical, "01.ed25519.equation"),
+            "01.ed25519.key-canonical", pairs.noncanonical),
         "secp256k1-high-s": Case(
             "01.secp256k1.high-s", pairs.signature(secp, _high_s(ecdsa.SECP256K1.n))),
-        "secp256k1-64-byte": Case("01.secp256k1.length", pairs.signature(secp, lambda s: s[:64]), "blocked"),
-        "secp256k1-der": Case("01.secp256k1.length", pairs.signature(secp, der), "01.secp256k1.high-s"),
+        "secp256k1-64-byte": Case("01.secp256k1.length", pairs.signature(secp, lambda s: s[:64])),
+        "secp256k1-der": Case("01.secp256k1.length", pairs.signature(secp, der)),
         "secp256k1-wrong-v": Case(
             "01.secp256k1.recovered-key", pairs.signature(secp, lambda s: s[:64] + bytes([s[64] ^ 1]))),
         "secp256k1-v-27": Case(
-            "01.secp256k1.v", pairs.signature(secp, lambda s: s[:64] + bytes([s[64] + 27])),
-            "01.secp256k1.recovered-key"),
+            "01.secp256k1.v", pairs.signature(secp, lambda s: s[:64] + bytes([s[64] + 27]))),
         "p256-high-s": Case("01.p256.high-s", pairs.signature(p256, _high_s(ecdsa.P256.n))),
-        "p256-der": Case("01.p256.length", pairs.signature(p256, der), "01.p256.equation"),
+        "p256-der": Case("01.p256.length", pairs.signature(p256, der)),
         "pubkey-off-curve-secp256k1": Case(
-            "01.key-off-curve", pairs.off_curve(secp), "01.secp256k1.recovered-key"),
-        "pubkey-off-curve-p256": Case("01.key-off-curve", pairs.off_curve(p256), "01.p256.equation"),
-        "rsa-rejected": Case("01.alg-unknown", pairs.rsa, "blocked"),
+            "01.key-off-curve", pairs.off_curve(secp)),
+        "pubkey-off-curve-p256": Case("01.key-off-curve", pairs.off_curve(p256)),
+        "rsa-rejected": Case("01.alg-unknown", pairs.rsa),
     }

@@ -150,7 +150,7 @@ def setup(suite):
         "generation-boundary-out-of-order": ("deterministic", _out_of_order),
     }
     suite.rejects = {
-        "record-35-bytes": Case("05.short", pairs.record(lambda r: r[:35]), "05.open"),
+        "record-35-bytes": Case("05.short", pairs.record(lambda r: r[:35])),
         "tag-bitflip": Case("05.open", pairs.record(_flip_last)),
         "seq-header-changed": Case("05.open", pairs.record(lambda r: r[:7] + b"\1" + r[8:])),
         "aad-changed": Case("05.open", pairs.change(lambda good: {"aad": "aad:message-2"})),

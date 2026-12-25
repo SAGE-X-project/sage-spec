@@ -5,6 +5,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import checker
 import codec
@@ -13,6 +14,7 @@ import errata
 import handshake
 import mutations as m
 import strictjson
+from second import SECOND, Second
 
 DOCUMENTS, UNREADABLE = checker.load(checker.HERE.parent)
 MODE = {"deterministic": "verify", "verify": "deterministic", "reject": "verify"}
@@ -121,53 +123,65 @@ class ChangesOfAFile(unittest.TestCase):
             self.assertTrue(m.is_reported(changed, suite, name))
 
 
-class ResponsesOfAHandshake(unittest.TestCase):
-    """A changed response of 04 §6 must break one rule and no other."""
+class RulesBroken(unittest.TestCase):
+    """A reject vector breaks one rule, or second.py says why it does not."""
 
     def setUp(self):
-        self.document = DOCUMENTS["hpke"]
-        self.suite = checker.harness.make_suite(self.document, "hpke", checker.SUITES["hpke"])
+        self.suites = {name: checker.harness.make_suite(document, name, checker.SUITES[name])
+                       for name, document in DOCUMENTS.items()}
 
-    def test_other_rules_accept(self):
-        others = {name: case.then for name, case in self.suite.rejects.items()
-                  if name.startswith("resp-") and case.then != checker.harness.ONLY}
-        self.assertEqual(others, {"resp-ephs-31-bytes": "04.r.ack"})
+    def broken(self, suite, name):
+        return checker.harness.broken_rules(self.suites[suite].run, self.suites[suite].input(name))
 
-    def fault(self, name, change):
-        """The fault that is reported when members of the response change."""
-        def replaced(text):
-            response = json.loads(text)
-            return strictjson.canonical({**response, **change(response)}).decode()
+    def test_list_is_complete(self):
+        found = {}
+        for suite, document, vector in every_vector():
+            if vector["mode"] == "reject":
+                (_, *others), accepted = self.broken(suite, vector["name"])
+                self.assertTrue(others or accepted, f"{suite}/{vector['name']}")
+                if others:
+                    found[f"{suite}/{vector['name']}"] = tuple(others)
+        self.assertEqual(found, {name: entry.rules for name, entry in SECOND.items()})
 
-        changed = m.edit(self.document, name, ("input", "response"), replaced)
-        return dict(checker.check_suite({"hpke": changed}, "hpke", {name})[1])[f"hpke/{name}"]
+    def test_unlisted_and_outdated_are_reported(self):
+        document = {"hpke": DOCUMENTS["hpke"]}
+        name = "resp-ephs-31-bytes"
+        with mock.patch.dict(SECOND):
+            del SECOND[f"hpke/{name}"]
+            self.assertIn("not listed", checker.check_suite(document, "hpke", {name})[1][0][1])
+        with mock.patch.dict(SECOND, {"hpke/resp-v2": Second(("04.r.task",), "")}):
+            self.assertIn("are listed", checker.check_suite(document, "hpke", {"resp-v2"})[1][0][1])
 
-    def test_malformed_signature(self):
-        """A signature with an R that is no point breaks a second rule."""
+    def changed_response(self, name, change):
+        """The rules broken when members of the response are changed too."""
+        value = self.suites["hpke"].input(name)
+        response = json.loads(value["response"])
+        response |= change(response)
+        text = strictjson.canonical(response).decode()
+        return checker.harness.broken_rules(self.suites["hpke"].run, {**value, "response": text})[0]
+
+    def test_malformed_signature_is_a_second_rule(self):
         def no_point(response):
-            for bit in range(256):
-                data = bytearray(codec.unb64url(response["sigB64"]))
-                data[bit // 8] ^= 1 << bit % 8
-                if ed25519.decode(bytes(data[:32])) is None:
-                    return {"sigB64": codec.b64url(bytes(data))}
-            raise AssertionError("no such change")
+            data = codec.unb64url(response["sigB64"])
+            flipped = (bytes([data[0] ^ 1 << bit]) + data[1:] for bit in range(8))
+            return {"sigB64": codec.b64url(next(d for d in flipped if not ed25519.decode(d[:32])))}
 
         def large_s(response):
             data = codec.unb64url(response["sigB64"])
             number = int.from_bytes(data[32:], "little") + ed25519.L
             return {"sigB64": codec.b64url(data[:32] + number.to_bytes(32, "little"))}
 
-        for change in (no_point, large_s):
-            self.assertIn("no well-formed signature", self.fault("resp-sig-bad", change))
+        for change, rule in ((no_point, "01.ed25519.r-point"), (large_s, "01.ed25519.s-range")):
+            self.assertEqual(self.changed_response("resp-sig-bad", change), (rule, "04.r.signature"))
 
-    def test_ack_tag_of_the_valid_response(self):
+    def test_wrong_ack_tag_is_a_second_rule(self):
         """With the tag of the valid response, the ackTag is wrong as well."""
-        valid = json.loads(self.suite.output("response-envelope")["response"])
-        label = self.suite.input("response-envelope")["key_label"]
-        for name in ("resp-kid-129-characters", "resp-ephs-low-order"):
-            found = self.fault(name, lambda response: handshake.sign_response(
+        valid = json.loads(self.suites["hpke"].output("response-envelope")["response"])
+        label = self.suites["hpke"].input("response-envelope")["key_label"]
+        for name, rule in (("resp-kid-129-characters", "04.r.kid"), ("resp-ephs-low-order", "04.zero-secret")):
+            found = self.changed_response(name, lambda response: handshake.sign_response(
                 {**response, "ackTagB64": valid["ackTagB64"]}, label))
-            self.assertIn("compared with the change", found)
+            self.assertEqual(found, (rule, "04.r.ack"))
 
 
 class ErrataTable(unittest.TestCase):

@@ -6,6 +6,7 @@ from pathlib import Path
 import errata
 import harness
 from rules import RULES, VectorError
+from second import SECOND
 from suites import crypto, did, hpke, jcs, rfc9421, session, transport
 
 SUITES = {
@@ -86,6 +87,12 @@ def other_names(documents):
     return [(f"{name}/{vector}", case.names) for name, document in documents.items()
             for vector, case in harness.make_suite(document, name, SUITES[name]).rejects.items()
             if case.names]
+
+
+def second_rules():
+    """The vectors that break more than one rule, with the reason."""
+    return [(name, entry.reason + (f". Instead: {entry.change}" if entry.change else ""))
+            for name, entry in SECOND.items()]
 
 
 def check_errata(documents):

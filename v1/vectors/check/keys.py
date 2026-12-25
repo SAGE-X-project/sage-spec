@@ -8,7 +8,8 @@ import hashlib
 
 import ecdsa
 import ed25519
-from rules import Reject, VectorError, require
+from codec import der_signature
+from rules import Reject, VectorError, refuse, require
 from symmetric import keccak256, x25519_public
 
 ALGORITHMS = {"ed25519": "ed25519", "secp256k1": "es256k", "p256": "ecdsa-p256-sha256"}
@@ -98,25 +99,39 @@ def check_public(kind, data):
         decode_point(kind, data)
 
 
+def _raw_signature(kind, signature):
+    """r || s, and v for secp256k1. The lenient reading: DER, no v, v + 27."""
+    if len(signature) != (65 if kind == "secp256k1" else 64):
+        refuse(f"01.{kind}.length")
+        raw = signature if len(signature) == 64 else der_signature(signature)
+        if raw is None:
+            raise Reject(f"01.{kind}.length")
+        return raw, None
+    if kind == "secp256k1" and signature[64] not in (0, 1):
+        refuse("01.secp256k1.v")
+        return signature[:64], signature[64] - 27 & 1
+    return signature[:64], signature[64] if kind == "secp256k1" else None
+
+
 def _split_signature(kind, signature):
-    curve, size = CURVES[kind], 65 if kind == "secp256k1" else 64
-    require(len(signature) == size, f"01.{kind}.length")
-    if kind == "secp256k1":
-        require(signature[64] in (0, 1), "01.secp256k1.v")
+    curve = CURVES[kind]
+    signature, v = _raw_signature(kind, signature)
     r, s = int.from_bytes(signature[:32], "big"), int.from_bytes(signature[32:64], "big")
     require(1 <= r < curve.n and 1 <= s < curve.n, f"01.{kind}.range")
     require(s <= curve.n // 2, f"01.{kind}.high-s")
-    return r, s
+    return r, s, v
 
 
 def verify_digest(kind, public, digest, signature):
     """ECDSA over a 32-byte digest, one accepted encoding (01 §2)."""
     point = decode_point(kind, public)
-    r, s = _split_signature(kind, signature)
-    if kind == "p256":
-        require(ecdsa.verify(ecdsa.P256, point, digest, r, s), "01.p256.equation")
+    r, s, v = _split_signature(kind, signature)
+    if v is None:
+        equation = "01.p256.equation" if kind == "p256" else "01.secp256k1.recovered-key"
+        require(ecdsa.verify(CURVES[kind], point, digest, r, s), equation)
         return
-    found = ecdsa.recover(ecdsa.SECP256K1, digest, r, s, signature[64])
+    require(ecdsa.lift(ecdsa.SECP256K1, r, v) is not None, "01.secp256k1.r-point")
+    found = ecdsa.recover(ecdsa.SECP256K1, digest, r, s, v)
     require(found == point, "01.secp256k1.recovered-key")
 
 

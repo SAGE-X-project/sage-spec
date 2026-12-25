@@ -74,17 +74,15 @@ def setup(suite):
     names = ("rfc8785-appendix-a", "rfc8785-unicode-sorting", "agent-card-like", "numbers")
     suite.positives = {name: ("deterministic", _canonical) for name in names}
     suite.rejects = {
-        "duplicate-member-top": Case("02.duplicate", _pair(card, _replace(name, name + b"," + name)),
-                                     "02.case-variant"),
+        "duplicate-member-top": Case("02.duplicate", _pair(card, _replace(name, name + b"," + name))),
         "duplicate-member-nested": Case(
-            "02.duplicate", _pair(card, _replace(hex_member, hex_member + b"," + hex_member)),
-            "02.case-variant"),
+            "02.duplicate", _pair(card, _replace(hex_member, hex_member + b"," + hex_member))),
         "case-variant-member": Case(
             "02.case-variant", _pair(RESPONSE.encode, _replace(b'"v":"v1"', b'"v":"v1","V":"v1"'))),
-        "lone-high-surrogate": Case("02.surrogate", _pair(card, _description(b"\\ud800")), "02.syntax"),
+        "lone-high-surrogate": Case("02.surrogate", _pair(card, _description(b"\\ud800"))),
         "lone-low-surrogate": Case("02.surrogate", _pair(card, _description(b"\\udc00"))),
-        "invalid-utf8": Case("02.utf8", _pair(card, _description(b"\xff"), form="json_hex"), "blocked"),
-        "bom": Case("02.bom", _pair(card, lambda t: b"\xef\xbb\xbf" + t, form="json_hex"), "02.syntax"),
+        "invalid-utf8": Case("02.utf8", _pair(card, _description(b"\xff"), form="json_hex")),
+        "bom": Case("02.bom", _pair(card, lambda t: b"\xef\xbb\xbf" + t, form="json_hex")),
         "trailing-data": Case("02.trailing", _pair(card, lambda t: t + b" {}")),
         "number-in-signed-object": Case(
             "02.number", _pair(card, _replace(name, name + b',"version":1'))),

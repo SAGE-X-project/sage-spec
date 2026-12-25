@@ -63,12 +63,12 @@ class Ed25519(unittest.TestCase):
 
     def test_changed_signature_is_refused(self):
         _, public, message, signature = self.RFC8032[1]
-        for index in (0, 40):
+        for index, rule in ((0, "01.ed25519.r-point"), (40, "01.ed25519.equation")):
             changed = bytearray(H(signature))
             changed[index] ^= 1
             with self.assertRaises(Reject) as caught:
                 ed25519.verify(H(public), H(message), bytes(changed))
-            self.assertEqual(caught.exception.rule, "01.ed25519.equation")
+            self.assertEqual(caught.exception.rule, rule)
 
     def test_small_order_points(self):
         # The identity, the point of order two, one of order four, two of order eight.

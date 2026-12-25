@@ -9,7 +9,7 @@ import envelope as wire
 import hpke
 import keys
 import strictjson
-from rules import Reject, refuse, require
+from rules import Reject, refuse, refuse_signature, require
 from symmetric import hkdf_expand, hkdf_extract, hmac256, x25519, x25519_public
 
 SUITE, COMBINER = "hpke-base+x25519+hkdf-sha256", "e2e-x25519-hkdf-v1"
@@ -68,8 +68,9 @@ def init_payload(context_id, init_did, resp_did, nonce, ts, enc, eph_c):
 def _public(text, base64_rule, length_rule):
     try:
         data = codec.unb64url(text)
-    except ValueError as error:
-        raise Reject(base64_rule) from error
+    except ValueError:
+        refuse(base64_rule)
+        data = codec.lenient64(text)
     require(len(data) == 32, length_rule)
     return data
 
@@ -180,7 +181,7 @@ class Initiator:
             signature = codec.unb64url(response["sigB64"])
             keys.verify(*responder_key, response_input(response), signature)
         except (ValueError, Reject) as error:
-            refuse("04.r.signature", getattr(error, "rule", None))
+            refuse_signature("04.r.signature", getattr(error, "rule", None))
 
 
 def response_input(response):

@@ -126,12 +126,15 @@ python3 -B -m unittest discover -s v1/vectors/check -p 'test_*.py'    # the chec
 
 The checker recomputes or verifies every positive vector. For a reject vector
 it checks that the rule named in the description refuses the input, that the
-valid input it starts from is accepted, and that the one change to that input
-gives the vector exactly. An unknown suite, mode, member or vector is an
-error, and so is a row of the errata §11 without a vector. The command lists
-the values that it could not derive, the vectors that another rule refuses
-than the one they name, and those where the text of the specification leaves
-room. The exit code is 0 only if everything holds.
+valid input it starts from is accepted, that the one change to that input
+gives the vector exactly, and that a receiver that does not know the rule
+would accept the input. The vectors that break a second rule are listed with
+the reason in `check/second.py`; any other is an error. An unknown suite,
+mode, member or vector is an error, and so is a row of the errata §11 without
+a vector. The command lists the values that it could not derive, the vectors
+that another rule refuses than the one they name, those that break a second
+rule, and those where the text of the specification leaves room. The exit code
+is 0 only if everything holds.
 
 ## Regenerating
 

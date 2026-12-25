@@ -87,7 +87,7 @@ def _pop(member):
         shape(value, {"did", member})
         kind, data = keys.kind_of(value[member]), keys.public_key(value[member])
         proof = names.prove(value["did"], value[member])
-        expect(names.proof_is_valid(value["did"], kind, data, proof), "the proof does not verify")
+        expect(not names.proof_fault(value["did"], kind, data, proof), "the proof does not verify")
         compare(output, {"challenge": names.challenge(value["did"], data), "key_data": data.hex(),
                          "proof": proof.hex()}, "output")
     return check
@@ -197,13 +197,13 @@ def setup(suite):
         **cards.positives(),
     }
     suite.rejects = _names_cases() | {
-        "pop-wrong-did": Case(none, _records(secp, lambda: record(entry(SECP_A, did=B))), "blocked"),
-        "pop-wrong-key": Case(none, _records(ed, lambda: record(entry(ED_A, _wrong_key()))), "blocked"),
+        "pop-wrong-did": Case(none, _records(secp, lambda: record(entry(SECP_A, did=B)))),
+        "pop-wrong-key": Case(none, _records(ed, lambda: record(entry(ED_A, _wrong_key())))),
         "pop-secp256k1-high-s": Case(
-            none, _records(secp, lambda: record(entry(SECP_A, _high_s(names.prove(A, SECP_A))))), "blocked"),
+            none, _records(secp, lambda: record(entry(SECP_A, _high_s(names.prove(A, SECP_A)))))),
         "pop-signed-raw-challenge": Case(
-            none, _records(ed, lambda: record(entry(ED_A, _raw_challenge()))), "blocked"),
-        "select-no-eligible-key": Case(none, _no_eligible(suite), "blocked"),
+            none, _records(ed, lambda: record(entry(ED_A, _raw_challenge())))),
+        "select-no-eligible-key": Case(none, _no_eligible(suite)),
         "select-malformed-fails": Case(
             "06.key-decode", _records(lambda: record(entry(SECP_A), entry(SECP_B)), _malformed)),
         "inactive-agent": Case("06.inactive", _records(secp, lambda: record(entry(SECP_A), active=False))),

@@ -200,9 +200,9 @@ def _parse_cases(pair):
     return {
         "signature-input-too-large": Case("03.size", pair(_pad_field(8193), start=_pad_field(8192))),
         "noncanonical-params": Case("03.canonical", pair(after=space)),
-        "two-labels": Case("03.label-count", pair(after=second_label), "03.canonical"),
+        "two-labels": Case("03.label-count", pair(after=second_label)),
         "repeated-label": Case(
-            "03.label-repeated", pair(after=_on_both(lambda v: f"{v}, {v}")), "03.label-count"),
+            "03.label-repeated", pair(after=_on_both(lambda v: f"{v}, {v}"))),
         "label-sets-differ": Case("03.label-sets", pair(after=rename)),
         "two-signature-input-lines": Case("03.field-lines", pair(after=_repeat_line)),
     }
@@ -212,22 +212,21 @@ def _component_cases(pair):
     """Step 2 of 03 §5."""
     response = "response-ed25519"
     return {
-        "tag-present": Case("03.param-unknown", pair(_add_param("tag", "str", "x")), "blocked"),
-        "unknown-param": Case("03.param-unknown", pair(_add_param("foo", "int", 1)), "blocked"),
-        "no-created": Case("03.param-created", pair(lambda d: d.without_param("created")), "blocked"),
-        "no-nonce": Case("03.param-nonce", pair(lambda d: d.without_param("nonce")), "blocked"),
+        "tag-present": Case("03.param-unknown", pair(_add_param("tag", "str", "x"))),
+        "unknown-param": Case("03.param-unknown", pair(_add_param("foo", "int", 1))),
+        "no-created": Case("03.param-created", pair(lambda d: d.without_param("created"))),
+        "no-nonce": Case("03.param-nonce", pair(lambda d: d.without_param("nonce"))),
         "body-without-digest-coverage": Case(
             "03.coverage", pair(lambda d: d.without_item('"content-digest"'))),
         "covers-request-target": Case("03.component-derived", pair(_derived("@request-target"))),
         "covers-path": Case("03.component-derived", pair(_derived("@path"))),
         "covers-query-param": Case("03.component-derived", pair(
-            lambda d: _derived("@query-param", ("name", ("str", "q")))(_query(d)), start=_query),
-            "03.component-param"),
+            lambda d: _derived("@query-param", ("name", ("str", "q")))(_query(d)), start=_query)),
         "authority-not-normal": Case("03.component-authority", pair(_default_port)),
         "component-param-sf": Case("03.component-param", pair(lambda d: d.replace_item(
-            '"content-type"', (("str", "content-type"), [("sf", ("bool", True))]))), "03.component-req"),
+            '"content-type"', (("str", "content-type"), [("sf", ("bool", True))])))),
         "req-in-request": Case("03.component-req", pair(
-            lambda d: d.replace_item('"@method"', (("str", "@method"), [REQ]))), "03.coverage"),
+            lambda d: d.replace_item('"@method"', (("str", "@method"), [REQ])))),
         "response-no-status": Case(
             "03.coverage", pair(lambda d: d.without_item('"@status"'), response)),
         "response-no-signature-req": Case(
@@ -240,7 +239,7 @@ def _later_cases(pairs):
     pair, es256k = pairs.pair, "request-es256k"
     return {
         "keyid-bad-did": Case("03.keyid", pair(
-            lambda d: d.param("keyid", "did:sage:ethereum:a/b")), "blocked"),
+            lambda d: d.param("keyid", "did:sage:ethereum:a/b"))),
         "keyid-bad-fragment": Case("03.keyid", pair(
             lambda d: d.param("keyid", d.params[0][1][1].replace("#key-1", "#1")))),
         "x-sage-did-mismatch": Case("03.x-sage-did", pair(lambda d: d.field("x-sage-did", B))),
@@ -251,13 +250,13 @@ def _later_cases(pairs):
         "expires-before-created": Case(
             "03.expires-order", pair(_expires(0, now=-1), start=_expires(1, now=-1))),
         "es256k-64-byte": Case("03.signature", pair(
-            base=es256k, after=_encode_signature(lambda s: s[:64])), "blocked"),
-        "es256k-der": Case("03.signature", pair(base=es256k, after=_encode_signature(der)), "blocked"),
+            base=es256k, after=_encode_signature(lambda s: s[:64]))),
+        "es256k-der": Case("03.signature", pair(base=es256k, after=_encode_signature(der))),
         "alg-key-mismatch": Case("01.alg-mismatch", pair(lambda d: d.param("alg", "es256k"))),
-        "response-other-request": Case("03.signature", pair(_other_request, "response-ed25519"), "blocked"),
+        "response-other-request": Case("03.signature", pair(_other_request, "response-ed25519")),
         "digest-mismatch": Case("03.digest-value", pair(after=_replace_body)),
         "digest-two-members": Case("03.digest-form", pair(_digests(["sha-256", "sha-512"]))),
-        "digest-sha512-only": Case("03.digest-form", pair(_digests(["sha-512"])), "03.digest-value"),
+        "digest-sha512-only": Case("03.digest-form", pair(_digests(["sha-512"]))),
         "replay-other-fragment": Case("03.replay", pairs.replay),
     }
 

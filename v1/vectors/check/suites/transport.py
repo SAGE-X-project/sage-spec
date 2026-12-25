@@ -235,9 +235,9 @@ def _signature_cases(pairs):
     answered = {f"response-member-changed-{name}": response(after=after) for name, after in answers.items()}
     answered["response-member-changed-error"] = failed
     answered["response-signed-with-request-label"] = response(label=wire.REQUEST_LABEL)
-    return ({name: Case("08.signature", pair, "blocked") for name, pair in out.items()}
-            | {name: Case("08.r.signature", pair, "blocked") for name, pair in answered.items()}
-            | {"response-unsigned-success": Case("08.r.signature", response(drop=("signature",)), "08.type")})
+    return ({name: Case("08.signature", pair) for name, pair in out.items()}
+            | {name: Case("08.r.signature", pair) for name, pair in answered.items()}
+            | {"response-unsigned-success": Case("08.r.signature", response(drop=("signature",)))})
 
 
 def _message_cases(pairs):
@@ -251,14 +251,14 @@ def _message_cases(pairs):
         "created-stale": Case("08.stale", message(good_at=300, bad_at=301)),
         "created-future": Case("08.future", message(good_at=-60, bad_at=-61)),
         "nonce-replay": Case("08.replay", pairs.replay),
-        "created-forms-number": Case("02.number", message(created=1788609600), "08.type", no_number),
-        "created-forms-fraction": Case("08.created-form", message(created="2026-09-05T12:00:00.000Z"), "blocked"),
-        "created-forms-offset": Case("08.created-form", message(created="2026-09-05T12:00:00+00:00"), "blocked"),
+        "created-forms-number": Case("02.number", message(created=1788609600), no_number),
+        "created-forms-fraction": Case("08.created-form", message(created="2026-09-05T12:00:00.000Z")),
+        "created-forms-offset": Case("08.created-form", message(created="2026-09-05T12:00:00+00:00")),
         "created-forms-lower-case": Case("08.created-form", message(created="2026-09-05T12:00:00z")),
         "payload-noncanonical-base64-padding": Case(
-            "08.base64", message(start={"payload": "aGVsbG8="}, payload="aGVsbG8"), "blocked"),
+            "08.base64", message(start={"payload": "aGVsbG8="}, payload="aGVsbG8")),
         "payload-noncanonical-base64-alphabet": Case(
-            "08.base64", message(start={"payload": "+/+/"}, payload="-_-_"), "blocked"),
+            "08.base64", message(start={"payload": "+/+/"}, payload="-_-_")),
         "id-129-bytes": Case("08.identifier", message(start={"id": "a" * 128}, id="a" * 129)),
         "role-33-bytes": Case("08.role", message(start={"role": "a" * 32}, role="a" * 33)),
         "metadata-33-entries": Case("08.metadata", message(start={"metadata": first}, metadata=entries)),
@@ -277,10 +277,10 @@ def _http_cases(pairs):
     uncovered = "E08-06 asks for the header; E08-05 (cover x-sage-did) is checked first, with the HTTP signature"
     return {
         "header-did-mismatch": Case("08.header", http(did=B)),
-        "header-did-missing": Case("08.did-coverage", http(header=False), "08.header", uncovered),
+        "header-did-missing": Case("08.did-coverage", http(header=False), uncovered),
         "meta-header-not-in-body": Case("08.meta-header", http(extra=(("x-sage-meta-x", "1"),))),
         "body-over-1mib": Case("08.size", http(size=limit + 1, start={"size": limit})),
-        "http-unsigned": Case("03.unsigned", http(signed=False), "blocked"),
+        "http-unsigned": Case("03.unsigned", http(signed=False)),
     }
 
 

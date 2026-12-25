@@ -2,7 +2,7 @@
 
 import hashlib
 
-from rules import require
+from rules import Reject, require
 
 P = 2**255 - 19
 L = 2**252 + 27742317777372353535851937790883648493
@@ -108,15 +108,11 @@ def equation_holds(point, key, message, signature):
     return encode(add(mul(s, BASE), negate(mul(k, point)))) == signature[:32]
 
 
-def is_well_formed(signature):
-    """64 bytes, R the canonical encoding of a point, S less than L."""
-    if len(signature) != 64 or int.from_bytes(signature[32:], "little") >= L:
-        return False
-    return has_canonical_y(signature[:32]) and decode(signature[:32]) is not None
-
-
 def verify(key, message, signature):
     point = check_key(key)
-    require(len(signature) == 64, "01.ed25519.length")
+    if len(signature) != 64:
+        raise Reject("01.ed25519.length")
     require(int.from_bytes(signature[32:], "little") < L, "01.ed25519.s-range")
+    require(has_canonical_y(signature[:32]), "01.ed25519.r-canonical")
+    require(decode(signature[:32]) is not None, "01.ed25519.r-point")
     require(equation_holds(point, key, message, signature), "01.ed25519.equation")

@@ -4,7 +4,7 @@ import codec
 import did as names
 import keys
 import strictjson
-from rules import Reject, require
+from rules import Reject, refuse, refuse_signature, require
 
 CONTEXT = [
     "https://www.w3.org/ns/did/v1",
@@ -81,13 +81,18 @@ def _check_shape(card):
 
 
 def _key_bytes(entry):
-    """07 §1: both encodings are there and hold the same bytes."""
-    try:
-        data = codec.unhex(entry.get("publicKeyHex"))
-        require(codec.unb58(entry.get("publicKeyBase58")) == data, "07.key-encodings")
-    except ValueError as error:
-        raise Reject("07.key-encodings") from error
-    return data
+    """07 §1: both encodings are there and hold the same bytes.
+
+    A lenient reader takes publicKeyHex, or else publicKeyBase58.
+    """
+    found = []
+    for member, decode in (("publicKeyHex", codec.unhex), ("publicKeyBase58", codec.unb58)):
+        try:
+            found.append(decode(entry.get(member)))
+        except ValueError:
+            refuse("07.key-encodings")
+    require(len(found) == 2 and found[0] == found[1], "07.key-encodings")
+    return found[0]
 
 
 def _method_entry(card):
@@ -105,7 +110,10 @@ def _proof_kind(entry, proof):
     for kind, proof_type in PROOF_TYPES.items():
         if (entry["type"], proof["type"]) == (KEY_TYPES[kind], proof_type):
             return kind
-    raise Reject("07.types")
+    refuse("07.types")
+    by_key = {KEY_TYPES[kind]: kind for kind in PROOF_TYPES}
+    by_proof = {proof_type: kind for kind, proof_type in PROOF_TYPES.items()}
+    return by_key.get(entry["type"]) or by_proof[proof["type"]]
 
 
 def verify_card(text):
@@ -120,7 +128,7 @@ def verify_card(text):
         signature = codec.unb58(card["proof"]["proofValue"])
         keys.verify(kind, encoded[entry["id"]], signing_input(card), signature)
     except (ValueError, Reject) as error:
-        raise Reject("07.signature", getattr(error, "rule", None)) from error
+        refuse_signature("07.signature", getattr(error, "rule", None))
     return card, kind, encoded[entry["id"]]
 
 

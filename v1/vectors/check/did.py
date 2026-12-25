@@ -4,7 +4,7 @@ import re
 
 import ed25519
 import keys
-from rules import Reject, require
+from rules import Reject, passes, refuse, require
 
 CHAINS = {"ethereum": "ethereum", "eth": "ethereum", "solana": "solana", "sol": "solana"}
 IDENTIFIER = re.compile(r"[A-Za-z0-9._~-]+(?::[A-Za-z0-9._~-]+)*")
@@ -46,7 +46,7 @@ def split_key_url(url, rule):
     try:
         parse(base)
     except Reject as error:
-        raise Reject(rule, error.rule) from error
+        refuse(rule, error.rule)
     return base, fragment
 
 
@@ -72,16 +72,17 @@ def sign_digest(label, digest):
     return keys.join_signature(kind, *signature)
 
 
-def proof_is_valid(did, kind, key_data, signature):
+def proof_fault(did, kind, key_data, signature):
+    """The rule of 01 that the proof of 06 §4 breaks, or None."""
     digest = proof_digest(did, key_data)
     try:
         if kind == "ed25519":
             ed25519.verify(key_data, digest, signature)
         else:
             keys.verify_digest(kind, key_data, digest, signature)
-    except Reject:
-        return False
-    return True
+    except Reject as error:
+        return error.rule
+    return None
 
 
 def decodes(kind, key_data):
@@ -104,12 +105,15 @@ def signing_key(record):
     decode is not valid; the vector select-malformed-fails decides (00 §6).
     """
     require(record["is_active"], "06.inactive")
+    faults = [None]
     for kind in ("secp256k1", "ed25519"):
         for entry in entries(record, kind):
             require(decodes(kind, entry["key_data"]), "06.key-decode")
-            if proof_is_valid(record["did"], kind, entry["key_data"], entry["signature"]):
+            fault = proof_fault(record["did"], kind, entry["key_data"], entry["signature"])
+            if not fault or passes("06.no-signing-key", fault):
                 return kind, entry["key_data"]
-    raise Reject("06.no-signing-key")
+            faults.insert(0, fault)
+    raise Reject("06.no-signing-key", faults[0])
 
 
 def eligible_signing_keys(record):
@@ -117,7 +121,7 @@ def eligible_signing_keys(record):
         (kind, entry["key_data"])
         for kind in ("secp256k1", "ed25519")
         for entry in entries(record, kind)
-        if proof_is_valid(record["did"], kind, entry["key_data"], entry["signature"])
+        if not proof_fault(record["did"], kind, entry["key_data"], entry["signature"])
     ]
 
 

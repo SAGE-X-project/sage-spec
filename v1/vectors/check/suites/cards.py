@@ -114,15 +114,15 @@ def rejects(suite, entry, record):
     other_hex = _first_key(publicKeyHex=keys.public_key(ED_B).hex())
     return {
         "card-proof-tampered": Case(
-            "07.signature", pairs.after(lambda c: {**c, "name": "another-agent"}), "blocked"),
-        "card-hex-base58-differ": Case("07.key-encodings", pairs.signed(other_hex), "07.signature"),
+            "07.signature", pairs.after(lambda c: {**c, "name": "another-agent"})),
+        "card-hex-base58-differ": Case("07.key-encodings", pairs.signed(other_hex)),
         "card-hex-missing": Case(
-            "07.key-encodings", pairs.signed(_first_key(publicKeyHex=None)), "blocked"),
-        "card-vm-other-did": Case("07.method", pairs.proof(verificationMethod=f"{B}#key-1"), "07.key-entry"),
-        "card-vm-not-key-id": Case("07.method", pairs.proof(verificationMethod=f"{A}#key-1x"), "07.key-entry"),
+            "07.key-encodings", pairs.signed(_first_key(publicKeyHex=None))),
+        "card-vm-other-did": Case("07.method", pairs.proof(verificationMethod=f"{B}#key-1")),
+        "card-vm-not-key-id": Case("07.method", pairs.proof(verificationMethod=f"{A}#key-1x")),
         "card-controller-other": Case("07.controller", pairs.signed(_first_key(controller=B))),
-        "card-type-mismatch": Case("07.types", pairs.proof(type="EcdsaSecp256k1Signature2019"), "blocked"),
-        "card-vm-x25519": Case("07.types", pairs.proof(verificationMethod=f"{A}#key-2"), "blocked"),
+        "card-type-mismatch": Case("07.types", pairs.proof(type="EcdsaSecp256k1Signature2019")),
+        "card-vm-x25519": Case("07.types", pairs.proof(verificationMethod=f"{A}#key-2")),
         "card-purpose": Case("07.purpose", pairs.proof(proofPurpose="authentication")),
         "card-key-not-registered": Case("07.key-registered", pairs.with_record(SECP_A)),
         "card-agent-inactive": Case("06.inactive", pairs.with_record(ED_A, KEM_A, active=False)),

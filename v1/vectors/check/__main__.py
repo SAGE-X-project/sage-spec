@@ -46,6 +46,7 @@ def main(arguments):
     print(f"\nErrata section 11: {rows} rows, {len(covered)} vectors belong to them.")
     if not faults:
         _list("Refused by another rule than the one that the vector names:", checker.other_names(documents))
+        _list("Breaks more than one rule (second.py):", checker.second_rules())
         _list("The text leaves room for another reading:", checker.OPEN)
         _list("Taken from the vector, not derived:", checker.TAKEN)
     _list("FAULTS", faults)

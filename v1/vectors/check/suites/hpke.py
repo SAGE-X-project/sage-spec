@@ -1,16 +1,14 @@
 """The hpke suite: 04-hpke.md, with the init inside its WireMessage."""
 
 import base64
-import json
 
 import did as names
-import ed25519
 import envelope as wire
 import handshake
 import hpke
 import keys
 import strictjson
-from codec import b64url, unb64url, unhex as H
+from codec import b64url, unhex as H
 from handshake import Initiator
 from harness import Case, compare, shape
 from httpsig import Replay
@@ -232,12 +230,6 @@ def _one_second_later(text):
     return f"{text[:17]}{second:02}{text[19:]}"
 
 
-def _well_formed_signature(value):
-    """Only the equation fails: a malformed signature would break a second rule."""
-    signature = unb64url(json.loads(value["response"])["sigB64"])
-    expect(ed25519.is_well_formed(signature), "sigB64 is no well-formed signature")
-
-
 def _sign_payload_only(label, key_label, message):
     """The draft.1 form: the signature is over the payload bytes."""
     signature = keys.sign(key_label, base64.b64decode(message["payload"]))
@@ -267,7 +259,7 @@ def _init_cases(pairs):
     init, set_ts = pairs.init, lambda ts: _set("ts", ts)
     short_enc = b64url(H("b8e75e3e80224dd6a1370ef691220dc03aa6d7b52ddb6a32073c2bf01226be"))
     return {
-        "init-payload-only-signature": Case("08.signature", init(sign=_sign_payload_only), "blocked"),
+        "init-payload-only-signature": Case("08.signature", init(sign=_sign_payload_only)),
         "info-mismatch": Case("04.info", init(_strings_for(context_id="ctx-other", only="info"))),
         "exportctx-mismatch": Case(
             "04.export-ctx", init(_strings_for(context_id="ctx-other", only="exportCtx"))),
@@ -281,11 +273,11 @@ def _init_cases(pairs):
         "nonce-not-uuid": Case("04.nonce", init(_set("nonce", "n-0123456789abcdef"))),
         "nonce-not-uuid-upper-case": Case("04.nonce", init(_set("nonce", str.upper))),
         "enc-31-bytes": Case("04.key-length", init(_set("enc", short_enc))),
-        "ephc-padded": Case("04.key-base64", init(_set("ephC", lambda text: text + "=")), "blocked"),
+        "ephc-padded": Case("04.key-base64", init(_set("ephC", lambda text: text + "="))),
         "ctx-with-pipe": Case("04.ctx", init(
             _strings_for(context_id="a|init=b"), message={"context_id": "a|init=b"})),
         "init-unknown-member": Case("04.init-members", init(_set("v", "v1"))),
-        "init-duplicate-member": Case("02.duplicate", init(data=_twice), "02.case-variant"),
+        "init-duplicate-member": Case("02.duplicate", init(data=_twice)),
         "ephc-low-order": Case("04.zero-secret", init(_set("ephC", b64url(LOW_ORDER)))),
     }
 
@@ -304,13 +296,11 @@ def _response_cases(pairs):
         "resp-exportctxhash": Case("04.r.export-hash", response(exportCtxHash=other_hash)),
         "resp-kid-129-characters": Case(
             "04.r.kid", pairs.rebuilt(kid="k" * 129, start={"kid": "k" * 128})),
-        # x25519 needs 32 bytes, so no ackTag is right for a shorter ephS.
-        "resp-ephs-31-bytes": Case("04.r.ephs", response(ephS=b64url(H(SHORT_EPH_S))), "04.r.ack"),
+        "resp-ephs-31-bytes": Case("04.r.ephs", response(ephS=b64url(H(SHORT_EPH_S)))),
         "resp-ephs-low-order": Case("04.zero-secret", pairs.rebuilt(eph_s=LOW_ORDER)),
         "resp-unknown-member": Case("04.r.members", response(alg="ed25519")),
         "resp-acktag-bitflip": Case("04.r.ack", response(ackTagB64=flip)),
-        "resp-sig-bad": Case(
-            "04.r.signature", pairs.other_signature, facts=_well_formed_signature),
+        "resp-sig-bad": Case("04.r.signature", pairs.other_signature),
     }
 
 

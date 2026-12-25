@@ -8,7 +8,7 @@ import did as names
 import httpsig
 import keys
 import strictjson
-from rules import Reject, require
+from rules import Reject, refuse, refuse_signature, require
 
 REQUEST_LABEL = b"sage-wire-request|0.9\n"
 RESPONSE_LABEL = b"sage-wire-response|0.9\n"
@@ -19,7 +19,7 @@ PRINTABLE = re.compile(r"[\x20-\x7e]{1,128}")
 META_KEY = re.compile(r"[A-Za-z0-9_-]{1,64}")
 MESSAGE_REQUIRED = {"id", "payload", "did", "recipient", "created", "nonce", "signature"}
 MESSAGE_OPTIONAL = {"context_id", "task_id", "metadata", "role"}
-RESPONSE_REQUIRED = {"success", "message_id", "did", "created", "request_hash", "signature"}
+RESPONSE_REQUIRED = {"success", "message_id", "did", "created", "request_hash"}
 RESPONSE_OPTIONAL = {"task_id", "data", "error"}
 FAILURE_BODY = '{"success":false,"error":"authentication failed"}'
 ERRORS = ("authentication failed", "internal error")
@@ -33,7 +33,9 @@ def format_time(seconds):
 
 
 def parse_time(text):
-    require(CREATED.fullmatch(text), "08.created-form")
+    if not CREATED.fullmatch(text):
+        refuse("08.created-form")
+        return int(text) if text.isdigit() else int(datetime.fromisoformat(text.upper()).timestamp())
     try:
         moment = datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ")
     except ValueError as error:
@@ -63,8 +65,9 @@ def _check_members(value, required, optional, rule):
 def _check_base64(value):
     try:
         return codec.unb64(value)
-    except ValueError as error:
-        raise Reject("08.base64") from error
+    except ValueError:
+        refuse("08.base64")
+        return codec.lenient64(value)
 
 
 def _check_did(value, rule):
@@ -109,11 +112,13 @@ def _check_window(created, now, stale="08.stale", future="08.future"):
 def _check_signature(label, envelope, resolve, rule):
     key = resolve(names.canonical(envelope["did"]))
     require(key is not None, "03.resolution")
+    if "signature" not in envelope:
+        return refuse(rule)
     try:
         signature = codec.unb64(envelope["signature"])
         keys.verify(*key, signing_input(label, envelope), signature)
     except (ValueError, Reject) as error:
-        raise Reject(rule, getattr(error, "rule", None)) from error
+        refuse_signature(rule, getattr(error, "rule", None))
 
 
 def verify_message(data, own_did, resolve, now, store):
@@ -134,7 +139,7 @@ def _parse_response(data):
     require(len(data) <= MAX_BODY, "08.size")
     response = strictjson.read_signed(data, limit=None)
     require(response.get("signature"), "08.r.signature")
-    _check_members(response, RESPONSE_REQUIRED, RESPONSE_OPTIONAL, "08.members")
+    _check_members(response, RESPONSE_REQUIRED, RESPONSE_OPTIONAL | {"signature"}, "08.members")
     require(isinstance(response["success"], bool), "08.type")
     require(all(isinstance(v, str) for k, v in response.items() if k != "success"), "08.type")
     require(response.get("error", ERRORS[0]) in ERRORS, "08.r.error")
@@ -183,7 +188,7 @@ def verify_http(message, own_did, resolve, now, stores):
     path = httpsig.urlsplit(message.url).path
     require((message.method, path) == ("POST", "/messages"), "08.endpoint")
     require(message.lines("content-type") == ["application/json"], "08.endpoint")
-    _, covered = httpsig.verify(message, resolve, now, stores[0])
-    require('"x-sage-did"' in covered, "08.did-coverage")
+    signed = httpsig.verify(message, resolve, now, stores[0])
+    require(not signed or '"x-sage-did"' in signed[1], "08.did-coverage")
     _check_headers(message, parse_message(message.body))
     return verify_message(message.body, own_did, resolve, now, stores[1])

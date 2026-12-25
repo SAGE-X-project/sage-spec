@@ -1,5 +1,6 @@
 """03-rfc9421.md: the signature base, signing, and the steps of 03 §5."""
 
+import hashlib
 import re
 from dataclasses import dataclass, field, replace
 from urllib.parse import parse_qsl, urlsplit
@@ -8,7 +9,7 @@ import did as names
 import keys
 import sfv
 from codec import b64
-from rules import Reject, require
+from rules import Reject, refuse, refuse_signature, require
 
 MAX_FIELD, MAX_COMPONENTS, MAX_HEADER, MAX_BODY = 8 * 1024, 32, 64 * 1024, 16 * 1024 * 1024
 MAX_AGE, MAX_SKEW = 300, 60
@@ -18,6 +19,7 @@ SINGLE = ("signature-input", "signature", "content-digest", "x-sage-did")
 DERIVED = ("@method", "@target-uri", "@authority", "@scheme", "@query", "@status")
 DEFAULT_PORTS = {"https": 443, "http": 80}
 FIELD_NAME = re.compile(r"[a-z0-9!#$%&'*+.^_`|~-]+")
+DIGESTS = {"sha-256": hashlib.sha256, "sha-512": hashlib.sha512}
 REQ = ("req", ("bool", True))
 
 
@@ -132,21 +134,21 @@ def _dictionary(message, name):
         members = sfv.parse_dictionary(line)
     except sfv.SyntaxFault as error:
         raise Reject("03.syntax") from error
-    labels = [key for key, _, _ in members]
-    require(len(set(labels)) == len(labels), "03.label-repeated")
-    require(len(members) == 1, "03.label-count")
-    return line, members[0]
+    by_label = {member[0]: member for member in members}
+    require(len(by_label) == len(members), "03.label-repeated")
+    require(len(by_label) == 1, "03.label-count")
+    return line, list(by_label.values())
 
 
 def _parse(message):
     """Step 1: one line per field, one label, canonical text."""
-    require(message.lines("signature-input") and message.lines("signature"), "03.unsigned")
     require(all(len(message.lines(name)) <= 1 for name in SINGLE), "03.field-lines")
-    line, (label, value, params) = _dictionary(message, "signature-input")
-    _, (other, signature, other_params) = _dictionary(message, "signature")
+    line, members = _dictionary(message, "signature-input")
+    label, value, params = members[0]
+    other, signature, other_params = _dictionary(message, "signature")[1][0]
     require(label == other, "03.label-sets")
     require(value[0] == "list" and signature[0] == "bytes" and not other_params, "03.syntax")
-    require(sfv.write_dictionary([(label, value, params)]) == line, "03.canonical")
+    require(sfv.write_dictionary(members) == line, "03.canonical")
     return value[1], params, signature[1]
 
 
@@ -154,7 +156,7 @@ def _check_params(params, is_request):
     values = {}
     for key, (kind, value) in params:
         require(key in PARAMS and key not in values, "03.param-unknown")
-        require(kind == PARAMS[key], "03.param-type")
+        require(kind == PARAMS.get(key, kind), "03.param-type")
         values[key] = value
     require("keyid" in values, "03.param-keyid")
     require("created" in values, "03.param-created")
@@ -172,7 +174,7 @@ def _check_component(item, message):
     else:
         require(FIELD_NAME.fullmatch(name), "03.component-name")
     require(all(param == REQ for param in params), "03.component-param")
-    require(not params or message.status, "03.component-req")
+    require(REQ not in params or message.status, "03.component-req")
     if name == "@authority":
         source = message.request if params else message
         require(_authority(source.url) == normal_authority(source.url), "03.component-authority")
@@ -204,12 +206,16 @@ def _check_signer(message, keyid):
         try:
             require(names.same(header, base), "03.x-sage-did")
         except Reject as error:
-            raise Reject("03.x-sage-did", error.rule) from error
-    return names.canonical(base)
+            refuse("03.x-sage-did", error.rule)
+    try:
+        return names.canonical(base)
+    except Reject as error:
+        refuse("03.keyid", error.rule)
+        return base
 
 
 def _check_time(values, now):
-    created, expires = values["created"], values.get("expires")
+    created, expires = values.get("created", now), values.get("expires")
     require(now - created <= MAX_AGE, "03.stale")
     require(created - now <= MAX_SKEW, "03.future")
     require(expires is None or expires > created, "03.expires-order")
@@ -225,7 +231,7 @@ def _check_signature(message, items, params, signature, key):
     except KeyError as error:
         raise Reject("03.signature", "covered field is missing") from error
     except Reject as error:
-        raise Reject("03.signature", error.rule) from error
+        refuse_signature("03.signature", error.rule)
 
 
 def _check_digest(message):
@@ -237,17 +243,21 @@ def _check_digest(message):
     except sfv.SyntaxFault as error:
         raise Reject("03.digest-form") from error
     require(len(members) == 1 and members[0][0] == "sha-256", "03.digest-form")
-    kind, value = members[0][1]
-    require(kind == "bytes" and len(value) == 32 and not members[0][2], "03.digest-form")
-    require(value == keys.sha256(message.body), "03.digest-value")
+    for name, (kind, value), params in members:
+        require(kind == "bytes" and not params and name in DIGESTS, "03.digest-form")
+        require(value == DIGESTS[name](message.body).digest(), "03.digest-value")
 
 
 def verify(message, resolve, now, store):
     """03 §5. resolve maps a canonical DID to (kind, public key).
 
-    Returns the DID of the signer and the covered components.
+    Returns the DID of the signer and the covered components, or None for an
+    unsigned message when that rule is waived.
     """
     _check_sizes(message)
+    if not (message.lines("signature-input") and message.lines("signature")):
+        refuse("03.unsigned")
+        return None
     items, params, signature = _parse(message)
     values = _check_params(params, is_request=not message.status)
     covered = _check_coverage(items, message)
@@ -257,6 +267,6 @@ def verify(message, resolve, now, store):
     _check_time(values, now)
     _check_signature(message, items, params, signature, key)
     _check_digest(message)
-    if not message.status:
+    if not message.status and "nonce" in values:
         store.reserve((signer, values["nonce"]), "03.replay")
     return signer, covered
