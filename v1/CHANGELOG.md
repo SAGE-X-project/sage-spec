@@ -35,4 +35,6 @@ repository root and its checks are not changed by it.
   checks; the HPKE init nonce is reserved after every check, HPKE open
   included; `public_kem_key` is the KEM key only under 06 §3.1; `metadata` is
   described as signed; the `rfc9421` vectors are stated to test signatures,
-  not resolution.
+  not resolution; 06 §3.1 says in which order the entries are examined for
+  the signing key, and that one that does not decode ends the selection, as
+  the vector `select-malformed-fails` has it.

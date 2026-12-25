@@ -70,15 +70,14 @@ that layer and of every chapter it uses.
 
 | Level | Chapters | Vector suites | Typical implementer |
 |---|---|---|---|
-| Verifier | 01, 02, 03, 06, 07 | `crypto`, `jcs`, `rfc9421`, `did` (including the card vector) | a gateway or inspector |
+| Verifier | 01, 02, 03, 06, 07 | `crypto`, `jcs`, `rfc9421`, `did` (including the card vectors) | a gateway or inspector |
 | Peer | Verifier + 04, 05, 08 | Verifier + `hpke`, `session`, `transport` | an agent |
 | Reference | all | all, and it can regenerate them | a reference generator |
 
 Passing a suite means: every `deterministic` vector reproduces byte for byte,
 every `verify` vector verifies, and every `reject` vector is rejected
-(`vectors/README.md`). The `transport` suite is listed in errata §11 and is
-not yet published; until it is, chapter 08 has no vector. Naming an
-implementation as "reference" is informative.
+(`vectors/README.md`). Naming an implementation as "reference" is
+informative.
 
 ## 5. Versioning
 

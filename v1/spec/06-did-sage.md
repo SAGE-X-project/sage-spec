@@ -106,10 +106,12 @@ positive result.
   `did` and that `key_data`. A type-2 entry is eligible when it is listed.
   The registry's `verified` flag is not consulted.
 - **Signing key**: the first eligible type-0 entry in registry order; if
-  none, the first eligible type-1 entry. An entry whose proof does not
-  verify is not eligible and is skipped. If the selected entry's
-  `key_data` does not decode, resolution fails; it does not fall back to
-  another key.
+  none, the first eligible type-1 entry. The entries are examined
+  in that order, every type-0 entry before any type-1 entry, until an
+  eligible one is found. An entry whose proof does not verify is not
+  eligible and is skipped. An entry examined on the way whose `key_data`
+  does not decode (`01-crypto.md` §1) is not skipped: resolution fails and
+  does not fall back to another key.
 - **KEM key**: the dedicated KEM field when it is non-empty and equals the
   `key_data` of an eligible type-2 entry; otherwise, only when the
   dedicated field is empty, the first eligible type-2 entry. A non-empty

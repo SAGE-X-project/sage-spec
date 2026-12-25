@@ -107,9 +107,8 @@ def entries(record, kind):
 def signing_key(record):
     """06 §3.1: the first eligible secp256k1 key, else the first Ed25519 key.
 
-    An entry whose key_data does not decode ends the resolution. Read by the
-    letter, 06 §3.1 would skip it, because a proof under a key that does not
-    decode is not valid; the vector select-malformed-fails decides (00 §6).
+    An entry examined on the way whose key_data does not decode is not
+    skipped: it ends the resolution.
     """
     require(record["is_active"], "06.inactive")
     faults = [None]

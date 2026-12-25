@@ -1,6 +1,8 @@
 # Test vectors
 
-Version: 0.9.0-draft.1.1.
+Version: 0.9.0-draft.1.1. This version is a draft, and its vectors can change
+until it is released. An implementation that checks them pins a commit of
+this repository and moves the pin deliberately.
 
 One JSON file per suite. Each file is produced by a reference generator and
 checked by every conforming implementation. The files are normative
